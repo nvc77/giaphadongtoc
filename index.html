@@ -829,6 +829,14 @@
       .main-grid { display: block; }
       .tree-canvas-wrap { border: none; box-shadow: none; }
     }
+    #printSheet, #printSheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    @media screen { #printSheet { display: none; } }
+    @media print {
+      body.has-sheet { margin: 0; padding: 0; min-height: 0; background: #fff; }
+      body.has-sheet > *:not(#printSheet) { display: none !important; }
+      #printSheet .card-actions, #printSheet .inline-preface-editor, #printSheet .inline-header-editor, #printSheet .tree-preface-hint { display: none !important; }
+      #printSheet * { box-shadow: none !important; }
+    }
   </style>
 </head>
 <body data-theme="classic">
@@ -1019,7 +1027,7 @@
               Nhập JSON
               <input type="file" id="importJsonInput" accept=".json,application/json" style="display:none;" onchange="handleImportJSON(event)" />
             </label>
-            <button type="button" class="btn btn-light btn-sm" onclick="window.print()">In / PDF</button>
+            <button type="button" class="btn btn-light btn-sm" onclick="document.getElementById('printModal').classList.add('open')">In / PDF khổ lớn</button>
           </div>
         </div>
       </div>
@@ -1113,6 +1121,29 @@
         </div>
 
         <div id="generationListView" class="hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="printModal">
+    <div class="modal-box">
+      <h3 style="margin-top:0;">In sơ đồ cây trên một trang</h3>
+      <div class="field">
+        <label for="printSize">Khổ giấy</label>
+        <select id="printSize">
+          <option value="fit">Vừa khít sơ đồ (chữ rõ nhất, hợp in bạt)</option>
+          <option value="841x1189">A0</option>
+          <option value="594x841">A1</option>
+          <option value="420x594">A2</option>
+          <option value="297x420">A3</option>
+          <option value="210x297">A4</option>
+        </select>
+      </div>
+      <div class="field"><label><input type="checkbox" id="printAll" checked /> Mở hết các nhánh khi in</label></div>
+      <p class="muted">Hướng giấy được chọn tự động. Trong hộp thoại in, chọn "Lưu dưới dạng PDF", Lề: Không, bật "Đồ họa nền".</p>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" class="btn btn-light btn-sm" onclick="closeModal('printModal')">Đóng</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="printTree()">Tạo bản in</button>
       </div>
     </div>
   </div>
@@ -1460,6 +1491,10 @@ let realtimeReloadTimer = null;
         deathYear: raw.deathYear || "",
         role: raw.role || "",
         bio: raw.bio || "",
+        photo: /^data:image\//.test(raw.photo || "") ? raw.photo : "",
+        grave: raw.grave || "",
+        gioDay: raw.gioDay || "",
+        gioMonth: raw.gioMonth || "",
         parentId: raw.parentId || null,
         otherParentId: raw.otherParentId || null,
         spouses
@@ -2815,6 +2850,7 @@ function startFamilyRealtime() {
       }
 
       const memberObj = {
+        ...(fam.members.find((m) => m.id === editingId) || {}),
         id: editingId || "m_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
         name: document.getElementById("memberName").value.trim(),
         gender: genderVal,
@@ -3116,6 +3152,7 @@ function startFamilyRealtime() {
           ${yearsHtml}
           ${actionsHtml}
         `;
+        card.dataset.id = member.id;
         coupleRow.appendChild(card);
 
         if (isFemaleMember) {
@@ -3399,6 +3436,76 @@ function startFamilyRealtime() {
       document.getElementById("zoomLabel").textContent = Math.round(appState.zoom * 100) + "%";
     }
 
+    function cleanupPrint() {
+      document.getElementById("printSheet")?.remove();
+      document.getElementById("printPageStyle")?.remove();
+      document.body.classList.remove("has-sheet");
+    }
+    window.addEventListener("afterprint", cleanupPrint);
+
+    function printTree() {
+      if (getActiveFamily().isEmptyPlaceholder) return alert("Chưa có cây gia phả để in.");
+      cleanupPrint();
+      const oldMode = appState.viewMode;
+      const oldCollapsed = appState.collapsedIds;
+      appState.viewMode = "tree";
+      if (document.getElementById("printAll").checked) appState.collapsedIds = [];
+      renderCurrentView();
+
+      const inner = document.createElement("div");
+      inner.style.cssText = "width:max-content;min-width:1000px;padding:12px;transform-origin:top left;position:absolute;";
+      [document.querySelector(".tree-header-banner"), document.getElementById("treeRoot")].forEach((el) => {
+        const copy = el.cloneNode(true);
+        copy.removeAttribute("id");
+        copy.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
+        copy.querySelectorAll(".card-actions").forEach((n) => n.remove());
+        inner.appendChild(copy);
+      });
+      appState.viewMode = oldMode;
+      appState.collapsedIds = oldCollapsed;
+      renderCurrentView();
+
+      const sheet = document.createElement("div");
+      sheet.id = "printSheet";
+      sheet.appendChild(inner);
+      document.body.appendChild(sheet);
+      sheet.style.cssText = "display:block;position:absolute;left:-100000px;top:0;";
+      const w = inner.offsetWidth;
+      const h = inner.offsetHeight;
+
+      const PX = 96 / 25.4;
+      const margin = 8;
+      const size = document.getElementById("printSize").value;
+      let pageW, pageH;
+      if (size === "fit") {
+        pageW = Math.ceil(w / PX) + margin * 2 + 2;
+        pageH = Math.ceil(h / PX) + margin * 2 + 2;
+      } else {
+        [pageW, pageH] = size.split("x").map(Number);
+        if (w > h) [pageW, pageH] = [pageH, pageW];
+      }
+      const boxW = (pageW - margin * 2) * PX;
+      const boxH = (pageH - margin * 2) * PX;
+      const scale = size === "fit" ? 1 : Math.min(boxW / w, boxH / h, 2) * 0.99;
+      const pt = 14 * scale * 0.75;
+      if (pt < 7 && !confirm(`Chữ tên sẽ chỉ khoảng ${pt.toFixed(1)}pt, khó đọc. Nên chọn khổ lớn hơn hoặc "Vừa khít". Vẫn in?`)) {
+        return cleanupPrint();
+      }
+
+      sheet.style.cssText = `position:relative;overflow:hidden;width:${pageW}mm;height:${pageH - 1}mm;`;
+      inner.style.transform = `scale(${scale})`;
+      inner.style.left = `${margin * PX + (boxW - w * scale) / 2}px`;
+      inner.style.top = `${margin * PX}px`;
+
+      const style = document.createElement("style");
+      style.id = "printPageStyle";
+      style.textContent = `@page { size: ${pageW}mm ${pageH}mm; margin: 0; }`;
+      document.head.appendChild(style);
+      document.body.classList.add("has-sheet");
+      closeModal("printModal");
+      setTimeout(() => window.print(), 100);
+    }
+
     function exportJSON() {
       const fam = getActiveFamily();
       if (fam.isEmptyPlaceholder) {
@@ -3535,5 +3642,109 @@ function startFamilyRealtime() {
     renderAll();
     initializeSupabaseSession();
   </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+.tree-viewport{cursor:grab;touch-action:pan-x pan-y}
+.member-card,.spouse-side-card{cursor:pointer}
+.member-card:not(.open) .card-actions button:not([onclick^="toggleBranch"]),.spouse-side-card:not(.open) .card-actions{display:none}
+.avatar{width:52px;height:52px;border-radius:50%;object-fit:cover;display:block;margin:4px 0}
+#xBar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+#qrBox img,#qrBox canvas{width:96px;height:96px}#qrBox{display:flex;justify-content:center;margin-top:8px}
+</style>
+<div class="modal-backdrop" id="xModal"><div class="modal-box"><button class="btn btn-light btn-sm" style="float:right" onclick="closeModal('xModal')">Đóng</button><div id="xBody"></div></div></div>
+<script>
+(() => {
+const $=(i)=>document.getElementById(i), esc=(v)=>escapeHtml(String(v||""));
+const open=(h)=>{$("xBody").innerHTML=h;$("xModal").classList.add("open")};
+const list=()=>getActiveFamily().members.map(normalizeMember);
+/* Âm lịch Việt Nam (thuật toán Hồ Ngọc Đức, múi giờ +7) */
+const F=Math.floor,R=Math.PI/180;
+const jdn=(d,m,y)=>{const a=F((14-m)/12),Y=y+4800-a,M=m+12*a-3;return d+F((153*M+2)/5)+365*Y+F(Y/4)-F(Y/100)+F(Y/400)-32045};
+function newMoon(k){const T=k/1236.85,T2=T*T,T3=T2*T;
+let J=2415020.75933+29.53058868*k+0.0001178*T2-0.000000155*T3+0.00033*Math.sin((166.56+132.87*T-0.009173*T2)*R);
+const M=359.2242+29.10535608*k-0.0000333*T2-0.00000347*T3,P=306.0253+385.81691806*k+0.0107306*T2+0.00001236*T3,X=21.2964+390.67050646*k-0.0016528*T2-0.00000239*T3,s=(v)=>Math.sin(v*R);
+let C=(0.1734-0.000393*T)*s(M)+0.0021*s(2*M)-0.4068*s(P)+0.0161*s(2*P)-0.0004*s(3*P)+0.0104*s(2*X)-0.0051*s(M+P)-0.0074*s(M-P)+0.0004*s(2*X+M)-0.0004*s(2*X-M)-0.0006*s(2*X+P)+0.001*s(2*X-P)+0.0005*s(2*P+M);
+const dt=T< -11?0.001+0.000839*T+0.0002261*T2-0.00000845*T3-0.000000081*T*T3:-0.000278+0.000265*T+0.000262*T2;
+return F(J+C-dt+0.5+7/24)}
+function sun(j){const T=(j-2451545.5-7/24)/36525,T2=T*T,M=357.5291+35999.0503*T-0.0001559*T2-0.00000048*T*T2;
+let L=280.46645+36000.76983*T+0.0003032*T2+(1.9146-0.004817*T-0.000014*T2)*Math.sin(R*M)+(0.019993-0.000101*T)*Math.sin(2*R*M)+0.00029*Math.sin(3*R*M);
+return F((((L%360)+360)%360)/30)}
+const m11=(y)=>{const k=F((jdn(31,12,y)-2415021)/29.530588853);let n=newMoon(k);return sun(n)>=9?newMoon(k-1):n};
+function lunar(date){const d=date.getDate(),m=date.getMonth()+1,y=date.getFullYear(),n=jdn(d,m,y),k=F((n-2415021.076998695)/29.530588853);
+let st=newMoon(k+1);if(st>n)st=newMoon(k);let a=m11(y),b=a;if(a>=st)a=m11(y-1);else b=m11(y+1);
+const diff=F((st-a)/29);let mo=diff+11,leap=false;
+if(b-a>365){const k11=F((a-2415021.076998695)/29.530588853+0.5);let i=1,last,arc=sun(newMoon(k11+i));do{last=arc;i++;arc=sun(newMoon(k11+i))}while(arc!==last&&i<14);const off=i-1;if(diff>=off){mo=diff+10;leap=diff===off}}
+return{d:n-st+1,m:mo>12?mo-12:mo,leap}}
+/* Ngày dương của các lần giỗ sắp tới; tháng thiếu thì ngày 30 cúng ngày 29 */
+function nextGio(p,days){const out=[],t=new Date();t.setHours(12,0,0,0);
+for(let i=0;i<days;i++){const x=new Date(t);x.setDate(t.getDate()+i);const l=lunar(x);if(l.leap||l.m!==+p.gioMonth)continue;
+const nx=new Date(x);nx.setDate(x.getDate()+1);if(l.d===+p.gioDay||(+p.gioDay===30&&l.d===29&&lunar(nx).d===1))out.push({date:x,days:i,p})}return out}
+const upcoming=(n)=>list().filter(p=>p.gioDay&&p.gioMonth).flatMap(p=>nextGio(p,n)).sort((a,b)=>a.days-b.days);
+window.showGio=()=>{const u=upcoming(385);open(`<h3>Ngày giỗ sắp tới</h3>${u.map(e=>`<p><b>${esc(e.p.name)}</b>: ${e.p.gioDay}/${e.p.gioMonth} âm, tức ${e.date.toLocaleDateString("vi-VN")} (còn ${e.days} ngày)</p>`).join("")||"<p>Chưa có ai nhập ngày giỗ. Bấm vào thẻ, chọn Hồ sơ.</p>"}<button class="btn btn-primary btn-sm" onclick="exportGio()">Thêm vào lịch điện thoại (nhắc trước 3 ngày)</button>`)};
+window.exportGio=()=>{const f=(d)=>`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}`;
+const ev=upcoming(1850).map(e=>["BEGIN:VEVENT",`UID:${e.p.id}-${f(e.date)}@giapha`,`DTSTAMP:${f(new Date())}T000000Z`,`DTSTART;VALUE=DATE:${f(e.date)}`,`SUMMARY:Giỗ ${e.p.name}`,"BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Sắp đến ngày giỗ","TRIGGER:-P3D","END:VALARM","END:VEVENT"].join("\r\n"));
+if(!ev.length)return alert("Chưa có ngày giỗ nào.");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//giapha//VI",...ev,"END:VCALENDAR"].join("\r\n")],{type:"text/calendar"}));a.download="ngay-gio.ics";a.click()};
+/* Hồ sơ */
+let photo="";
+window.showProfile=(id)=>{const p=list().find(m=>m.id===id);if(!p)return;photo=p.photo;const dis=canEditFamily()?"":"disabled";
+const f=(i,l,v,t="text")=>`<div class="field"><label>${l}</label><input id="${i}" type="${t}" value="${esc(v)}" ${dis}></div>`;
+open(`<h3>${esc(p.name)}</h3>${p.photo?`<img src="${esc(p.photo)}" style="max-width:160px;border-radius:10px">`:""}${dis?"":`<div class="field"><label>Ảnh</label><input type="file" accept="image/*" onchange="pickPhoto(this)"></div>`}${f("xD","Ngày giỗ (âm lịch)",p.gioDay,"number")}${f("xM","Tháng giỗ (âm lịch)",p.gioMonth,"number")}${f("xG","Nơi an táng",p.grave)}<div class="field"><label>Tiểu sử</label><textarea id="xB" rows="4" ${dis}>${esc(p.bio)}</textarea></div>${dis?"":`<button class="btn btn-primary btn-sm" onclick="saveProfile(${esc(jsArg(id))})">Lưu hồ sơ</button>`}`)};
+window.pickPhoto=(el)=>{const file=el.files[0];if(!file)return;const img=new Image();img.onload=()=>{const c=document.createElement("canvas"),s=Math.min(img.width,img.height);c.width=c.height=200;c.getContext("2d").drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,200,200);photo=c.toDataURL("image/jpeg",0.7);URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(file)};
+window.saveProfile=(id)=>{const d=+$("xD").value||"",m=+$("xM").value||"";if((d&&(d<1||d>30))||(m&&(m<1||m>12)))return alert("Ngày giỗ không hợp lệ.");
+const fam=getActiveFamily(),i=fam.members.findIndex(x=>x.id===id);if(i<0||!canEditFamily())return;
+fam.members[i]={...fam.members[i],photo,gioDay:d,gioMonth:m,grave:$("xG").value.trim(),bio:$("xB").value.trim()};saveState();closeModal("xModal");renderAll()};
+/* Xưng hô (cách gọi miền Bắc) */
+function kin(aid,bid){const map=new Map(list().map(m=>[m.id,m]));const chain=(i)=>{const c=[];while(i&&map.has(i)&&!c.includes(map.get(i))){c.push(map.get(i));i=map.get(i).parentId}return c};
+const A=chain(aid),B=chain(bid),da=A.findIndex(x=>B.includes(x));if(da<0)return"Không tìm thấy tổ tiên chung";const db=B.indexOf(A[da]),b=B[0],male=b.gender!=="female",g=da-db;
+if(!da&&!db)return"Cùng một người";
+if(!db)return da===1?(male?"Bố":"Mẹ"):da===2?(male?"Ông ":"Bà ")+(A[1].gender==="female"?"ngoại":"nội"):["Cụ","Kỵ"][da-3]||"Tổ tiên";
+if(!da)return["Con","Cháu","Chắt","Chút"][db-1]||"Hậu duệ";
+if(g<0)return(["Cháu","Chắt","Chút"][-g-1]||"Hậu duệ")+" (họ hàng)";
+const x=A[da-1],y=B[db-1],known=+x.birthYear&&+y.birthYear,older=known&&+y.birthYear<+x.birthYear,ho=db>1?" họ":"";
+if(!g)return(known?(older?(male?"Anh":"Chị"):"Em"):"Anh/chị/em (thiếu năm sinh)")+(da>1?" họ":"");
+if(g===1){const pa=A[1],old=+pa.birthYear&&+b.birthYear&&+b.birthYear<+pa.birthYear,unk=!(+pa.birthYear&&+b.birthYear);
+const inner=db>1?(+y.birthYear&&+x.birthYear?older:false):old;
+if(pa.gender==="female")return(male?"Cậu":inner?"Bác":"Dì")+ho;
+return(inner?"Bác":male?"Chú":"Cô")+ho+(db<2&&unk?" (thiếu năm sinh, có thể là Bác)":"")}
+return(g===2?(male?"Ông":"Bà"):g===3?"Cụ":"Kỵ")+" họ"}
+window.showKin=()=>{const o=list().map(m=>`<option value="${esc(m.id)}">${esc(m.name)} ${m.birthYear?"("+esc(m.birthYear)+")":""}</option>`).join("");
+open(`<h3>Tra xưng hô</h3><div class="field"><label>Tôi là</label><select id="kA">${o}</select></div><div class="field"><label>Người kia</label><select id="kB">${o}</select></div><button class="btn btn-primary btn-sm" onclick="runKin()">Xem cách gọi</button><p id="kR"></p><p class="muted">Tính theo người trong cây, chưa gồm vợ/chồng.</p>`)};
+window.runKin=()=>{$("kR").textContent="Bạn gọi người kia là: "+kin($("kA").value,$("kB").value)};
+/* Chia sẻ QR */
+const link=()=>location.origin+location.pathname+"?code="+encodeURIComponent(getActiveFamily().code);
+window.showQR=()=>{if(getActiveFamily().isEmptyPlaceholder)return alert("Chưa mở cây nào.");
+open(`<h3>Chia sẻ cây gia phả</h3><div id="xQR"></div><p style="word-break:break-all">${esc(link())}</p>${location.protocol.startsWith("http")?"":"<p><b>Mã QR chỉ dùng được sau khi đưa app lên web.</b></p>"}`);if(window.QRCode)new QRCode($("xQR"),{text:link(),width:220,height:220})};
+/* Vừa màn hình, kéo, chụm */
+const vp=$("treeViewport"),wrap=$("treeCanvasWrap");
+applyZoom=()=>{vp.style.zoom=appState.zoom;$("zoomLabel").textContent=Math.round(appState.zoom*100)+"%"};
+window.fitTree=()=>{vp.style.zoom=1;const w=$("treeRoot").scrollWidth+48;appState.zoom=Math.max(0.1,Math.min(1,(wrap.clientWidth-20)/w));applyZoom();saveState(false);wrap.scrollLeft=0};
+let drag,pinch;
+vp.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&!e.target.closest(".member-card,.spouse-side-card,button"))drag={x:e.clientX,y:e.clientY}});
+addEventListener("pointermove",e=>{if(!drag)return;wrap.scrollBy({left:drag.x-e.clientX,behavior:"instant"});scrollBy(0,drag.y-e.clientY);drag={x:e.clientX,y:e.clientY}});
+addEventListener("pointerup",()=>drag=null);
+const dist=(t)=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+vp.addEventListener("touchstart",e=>{if(e.touches.length===2)pinch={d:dist(e.touches),z:appState.zoom}},{passive:true});
+vp.addEventListener("touchmove",e=>{if(!pinch||e.touches.length!==2)return;e.preventDefault();appState.zoom=Math.min(1.5,Math.max(0.1,pinch.z*dist(e.touches)/pinch.d));applyZoom()},{passive:false});
+vp.addEventListener("touchend",()=>{if(pinch)saveState(false);pinch=null});
+vp.addEventListener("click",e=>{const c=e.target.closest(".member-card,.spouse-side-card");if(c&&!e.target.closest("button"))c.classList.toggle("open")});
+/* Gắn vào giao diện */
+const bar=document.createElement("div");bar.id="xBar";
+bar.innerHTML=[["fitTree","Vừa màn hình"],["showGio","Ngày giỗ"],["showKin","Tra xưng hô"],["showQR","Mã QR"]].map(([f,t])=>`<button type="button" class="btn btn-light btn-sm" onclick="${f}()">${t}</button>`).join("");
+vp.before(bar);
+const qr=document.createElement("div");qr.id="qrBox";document.querySelector(".tree-header-banner").appendChild(qr);
+const base=renderCurrentView;
+renderCurrentView=function(){base();
+document.querySelectorAll("#treeRoot .member-card").forEach(c=>{const p=list().find(m=>m.id===c.dataset.id);if(!p)return;
+if(p.photo){const i=new Image();i.className="avatar";i.src=p.photo;c.prepend(i)}
+let a=c.querySelector(".card-actions");if(!a){a=document.createElement("div");a.className="card-actions";c.appendChild(a)}
+const b=document.createElement("button");b.type="button";b.className="btn btn-light btn-sm";b.textContent="Hồ sơ";b.onclick=()=>showProfile(p.id);a.appendChild(b)});
+const code=getActiveFamily().code||"";if(qr.dataset.code!==code){qr.dataset.code=code;qr.innerHTML="";if(code&&window.QRCode&&location.protocol.startsWith("http"))new QRCode(qr,{text:link(),width:96,height:96})}
+const soon=upcoming(8);bar.children[1].textContent=soon.length?`Ngày giỗ (${soon.length} trong 7 ngày tới)`:"Ngày giỗ"};
+renderAll();applyZoom();
+const code=new URLSearchParams(location.search).get("code");
+if(code)setTimeout(()=>{$("joinCodeInput").value=code;handleJoinFamily({preventDefault(){}})},1500);
+window._lunar=lunar;
+})();
+</script>
 </body>
 </html>
