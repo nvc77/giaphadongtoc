@@ -1478,7 +1478,12 @@ let realtimeReloadTimer = null;
               title: s.title || "",
               birthYear: s.birthYear || "",
               deathYear: s.deathYear || "",
-              note: s.note || ""
+              note: s.note || "",
+              bio: s.bio || "",
+              photo: /^data:image\//.test(s.photo || "") ? s.photo : "",
+              grave: s.grave || "",
+              gioDay: s.gioDay || "",
+              gioMonth: s.gioMonth || ""
             });
           }
         });
@@ -3074,7 +3079,7 @@ function startFamilyRealtime() {
           : "";
 
         unit.innerHTML = `
-          <div class="spouse-side-card">
+          <div class="spouse-side-card" data-id="${escapeAttr(ownerMember.id + "|" + sp.id)}">
             <div><span class="badge">♥ ${escapeHtml(label)}</span></div>
             <div class="member-name" style="margin-top:3px; font-size:13px;">${escapeHtml(sp.name || "Chưa rõ tên")}</div>
             ${yrs}
@@ -3657,6 +3662,7 @@ function startFamilyRealtime() {
 const $=(i)=>document.getElementById(i), esc=(v)=>escapeHtml(String(v||""));
 const open=(h)=>{$("xBody").innerHTML=h;$("xModal").classList.add("open")};
 const list=()=>getActiveFamily().members.map(normalizeMember);
+const people=()=>list().flatMap(m=>[m,...m.spouses.map(sp=>({...sp,id:m.id+"|"+sp.id}))]);
 /* Âm lịch Việt Nam (thuật toán Hồ Ngọc Đức, múi giờ +7) */
 const F=Math.floor,R=Math.PI/180;
 const jdn=(d,m,y)=>{const a=F((14-m)/12),Y=y+4800-a,M=m+12*a-3;return d+F((153*M+2)/5)+365*Y+F(Y/4)-F(Y/100)+F(Y/400)-32045};
@@ -3679,20 +3685,22 @@ return{d:n-st+1,m:mo>12?mo-12:mo,leap}}
 function nextGio(p,days){const out=[],t=new Date();t.setHours(12,0,0,0);
 for(let i=0;i<days;i++){const x=new Date(t);x.setDate(t.getDate()+i);const l=lunar(x);if(l.leap||l.m!==+p.gioMonth)continue;
 const nx=new Date(x);nx.setDate(x.getDate()+1);if(l.d===+p.gioDay||(+p.gioDay===30&&l.d===29&&lunar(nx).d===1))out.push({date:x,days:i,p})}return out}
-const upcoming=(n)=>list().filter(p=>p.gioDay&&p.gioMonth).flatMap(p=>nextGio(p,n)).sort((a,b)=>a.days-b.days);
+const upcoming=(n)=>people().filter(p=>p.gioDay&&p.gioMonth).flatMap(p=>nextGio(p,n)).sort((a,b)=>a.days-b.days);
 window.showGio=()=>{const u=upcoming(385);open(`<h3>Ngày giỗ sắp tới</h3>${u.map(e=>`<p><b>${esc(e.p.name)}</b>: ${e.p.gioDay}/${e.p.gioMonth} âm, tức ${e.date.toLocaleDateString("vi-VN")} (còn ${e.days} ngày)</p>`).join("")||"<p>Chưa có ai nhập ngày giỗ. Bấm vào thẻ, chọn Hồ sơ.</p>"}<button class="btn btn-primary btn-sm" onclick="exportGio()">Thêm vào lịch điện thoại (nhắc trước 3 ngày)</button>`)};
 window.exportGio=()=>{const f=(d)=>`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}`;
 const ev=upcoming(1850).map(e=>["BEGIN:VEVENT",`UID:${e.p.id}-${f(e.date)}@giapha`,`DTSTAMP:${f(new Date())}T000000Z`,`DTSTART;VALUE=DATE:${f(e.date)}`,`SUMMARY:Giỗ ${e.p.name}`,"BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Sắp đến ngày giỗ","TRIGGER:-P3D","END:VALARM","END:VEVENT"].join("\r\n"));
 if(!ev.length)return alert("Chưa có ngày giỗ nào.");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//giapha//VI",...ev,"END:VCALENDAR"].join("\r\n")],{type:"text/calendar"}));a.download="ngay-gio.ics";a.click()};
 /* Hồ sơ */
 let photo="";
-window.showProfile=(id)=>{const p=list().find(m=>m.id===id);if(!p)return;photo=p.photo;const dis=canEditFamily()?"":"disabled";
+window.showProfile=(id)=>{const p=people().find(m=>m.id===id);if(!p)return;photo=p.photo;const dis=canEditFamily()?"":"disabled";
 const f=(i,l,v,t="text")=>`<div class="field"><label>${l}</label><input id="${i}" type="${t}" value="${esc(v)}" ${dis}></div>`;
 open(`<h3>${esc(p.name)}</h3>${p.photo?`<img src="${esc(p.photo)}" style="max-width:160px;border-radius:10px">`:""}${dis?"":`<div class="field"><label>Ảnh</label><input type="file" accept="image/*" onchange="pickPhoto(this)"></div>`}${f("xD","Ngày giỗ (âm lịch)",p.gioDay,"number")}${f("xM","Tháng giỗ (âm lịch)",p.gioMonth,"number")}${f("xG","Nơi an táng",p.grave)}<div class="field"><label>Tiểu sử</label><textarea id="xB" rows="4" ${dis}>${esc(p.bio)}</textarea></div>${dis?"":`<button class="btn btn-primary btn-sm" onclick="saveProfile(${jsArg(id)})">Lưu hồ sơ</button>`}`)};
 window.pickPhoto=(el)=>{const file=el.files[0];if(!file)return;const img=new Image();img.onload=()=>{const c=document.createElement("canvas"),s=Math.min(img.width,img.height);c.width=c.height=200;c.getContext("2d").drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,200,200);photo=c.toDataURL("image/jpeg",0.7);URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(file)};
 window.saveProfile=(id)=>{const d=+$("xD").value||"",m=+$("xM").value||"";if((d&&(d<1||d>30))||(m&&(m<1||m>12)))return alert("Ngày giỗ không hợp lệ.");
-const fam=getActiveFamily(),i=fam.members.findIndex(x=>x.id===id);if(i<0||!canEditFamily())return;
-fam.members[i]={...fam.members[i],photo,gioDay:d,gioMonth:m,grave:$("xG").value.trim(),bio:$("xB").value.trim()};saveState();closeModal("xModal");renderAll()};
+const [mid,sid]=id.split("|"),fam=getActiveFamily(),i=fam.members.findIndex(x=>x.id===mid);if(i<0||!canEditFamily())return;
+const data={photo,gioDay:d,gioMonth:m,grave:$("xG").value.trim(),bio:$("xB").value.trim()};
+if(sid){const own=normalizeMember(fam.members[i]);if(!own.spouses.some(x=>x.id===sid))return alert("Không tìm thấy hồ sơ này.");fam.members[i]={...fam.members[i],spouses:own.spouses.map(x=>x.id===sid?{...x,...data}:x)}}else fam.members[i]={...fam.members[i],...data};
+saveState();closeModal("xModal");renderAll()};
 /* Xưng hô (cách gọi miền Bắc) */
 function kin(aid,bid){const map=new Map(list().map(m=>[m.id,m]));const chain=(i)=>{const c=[];while(i&&map.has(i)&&!c.includes(map.get(i))){c.push(map.get(i));i=map.get(i).parentId}return c};
 const A=chain(aid),B=chain(bid),da=A.findIndex(x=>B.includes(x));if(da<0)return"Không tìm thấy tổ tiên chung";const db=B.indexOf(A[da]),b=B[0],male=b.gender!=="female",g=da-db;
@@ -3734,7 +3742,7 @@ vp.before(bar);
 const qr=document.createElement("div");qr.id="qrBox";document.querySelector(".tree-header-banner").appendChild(qr);
 const base=renderCurrentView;
 renderCurrentView=function(){base();
-document.querySelectorAll("#treeRoot .member-card").forEach(c=>{const p=list().find(m=>m.id===c.dataset.id);if(!p)return;
+document.querySelectorAll("#treeRoot .member-card,#treeRoot .spouse-side-card").forEach(c=>{const p=people().find(m=>m.id===c.dataset.id);if(!p)return;
 if(p.photo){const i=new Image();i.className="avatar";i.src=p.photo;c.prepend(i)}
 let a=c.querySelector(".card-actions");if(!a){a=document.createElement("div");a.className="card-actions";c.appendChild(a)}
 const b=document.createElement("button");b.type="button";b.className="btn btn-light btn-sm";b.textContent="Hồ sơ";b.onclick=()=>showProfile(p.id);a.appendChild(b)});
