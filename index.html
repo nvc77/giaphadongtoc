@@ -3754,5 +3754,19 @@ if(code)setTimeout(()=>{$("joinCodeInput").value=code;handleJoinFamily({preventD
 window._lunar=lunar;
 })();
 </script>
+<style>
+/* Bố cục cây gọn */
+#treeRoot .member-card,#printSheet .member-card{min-width:112px;max-width:136px;padding:6px 7px}
+#treeRoot .spouse-side-card,#printSheet .spouse-side-card{min-width:96px;max-width:120px;padding:5px 6px}
+#treeRoot .member-card .member-name,#printSheet .member-card .member-name{font-size:13px;line-height:1.25;overflow-wrap:break-word}
+#treeRoot .member-meta,#printSheet .member-meta{font-size:11px;line-height:1.3}
+#treeRoot .badge,#printSheet .badge{font-size:10px;padding:1px 6px;white-space:normal}
+.spouse-unit.left-unit{margin-right:10px}.spouse-unit.right-unit{margin-left:10px}
+.spouse-unit.left-unit::after{right:-10px;width:10px}.spouse-unit.right-unit::before{left:-10px;width:10px}
+.branch-group{padding-left:2px;padding-right:2px}
+.child-slot{padding-left:3px;padding-right:3px}
+.card-actions{flex-wrap:wrap;justify-content:center}
+#treeRoot .avatar,#printSheet .avatar{width:40px;height:40px;margin:3px auto}
+</style>
 </body>
 </html>
