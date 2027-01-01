@@ -3781,5 +3781,42 @@ window._lunar=lunar;
 :is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot .left-unit{order:1;margin:0 0 0 10px}
 :is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot .left-unit::after{right:auto;left:-10px}
 </style>
+<style>
+/* Xích các nhánh lại gần */
+.packed>.child-slot::after,.packed>.branch-group::after{display:none!important}
+.packed>*{flex-shrink:0;pointer-events:none}
+.packed .member-card,.packed .spouse-side-card{pointer-events:auto}
+.packbar{position:absolute;top:0;height:0;border-top:2px var(--line-style) var(--line-color)}
+</style>
+<script>
+(() => {
+const GAP=14, SEL=".member-card,.spouse-side-card,.branch-sub-tag,.collapsed-hint";
+const rects=(el)=>[...el.querySelectorAll(SEL)].map(n=>n.getBoundingClientRect()).filter(r=>r.width);
+function pack(){
+  const vp=document.getElementById("treeViewport"), z=vp.style.zoom;
+  vp.style.zoom=1;
+  [...document.querySelectorAll("#treeRoot .children-row,#treeRoot .branch-columns")].reverse().forEach(row=>{
+    const kids=[...row.children].filter(k=>k.matches(".child-slot,.branch-group"));
+    if(kids.length<2||getComputedStyle(row).flexDirection==="column")return;
+    for(let i=1;i<kids.length;i++){
+      const left=kids.slice(0,i).flatMap(rects); let free=Infinity;
+      rects(kids[i]).forEach(b=>left.forEach(a=>{if(a.top<b.bottom+8&&b.top<a.bottom+8)free=Math.min(free,b.left-a.right)}));
+      if(free!==Infinity&&free>GAP)kids[i].style.marginLeft=-(free-GAP)+"px";
+    }
+    row.classList.add("packed");
+    const box=row.getBoundingClientRect();
+    const mid=(el)=>{const r=el.getBoundingClientRect();return r.left+r.width/2-box.left};
+    const xs=[...kids.map(mid),box.width/2];
+    const bar=document.createElement("div");bar.className="packbar";
+    bar.style.left=Math.min(...xs)+"px";bar.style.width=Math.max(...xs)-Math.min(...xs)+"px";
+    row.appendChild(bar);
+  });
+  vp.style.zoom=z;
+}
+const base=renderCurrentView;
+renderCurrentView=function(){base();pack()};
+renderCurrentView();
+})();
+</script>
 </body>
 </html>
