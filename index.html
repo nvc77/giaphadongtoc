@@ -3768,5 +3768,18 @@ window._lunar=lunar;
 .card-actions{flex-wrap:wrap;justify-content:center}
 #treeRoot .avatar,#printSheet .avatar{width:40px;height:40px;margin:3px auto}
 </style>
+<style>
+/* Đời cuối: xếp dọc */
+:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot){flex-direction:column;align-items:stretch;width:max-content;margin-left:auto;margin-right:auto}
+:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot)::before{content:"";position:absolute;top:0;left:6px;right:50%;border:0;border-top:2px var(--line-style) var(--line-color);height:0;width:auto;transform:none}
+:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot)::after{display:none}
+:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot{padding:8px 0 0 20px;align-items:flex-start}
+:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot::before{content:"";display:block;position:absolute;top:calc(50% + 4px);left:6px;right:auto;width:14px;height:0;border:0;border-top:2px var(--line-style) var(--line-color);transform:none}
+:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot::after{content:"";display:block;position:absolute;top:0;bottom:0;left:6px;right:auto;width:0;height:auto;border:0;border-left:2px var(--line-style) var(--line-color);transform:none}
+:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot:last-child::after{bottom:auto;height:calc(50% + 4px)}
+:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot .tree-node-group{margin:0;align-items:flex-start}
+:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot .left-unit{order:1;margin:0 0 0 10px}
+:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot .left-unit::after{right:auto;left:-10px}
+</style>
 </body>
 </html>
