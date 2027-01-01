@@ -3725,7 +3725,7 @@ open(`<h3>Chia sẻ cây gia phả</h3><div id="xQR"></div><p style="word-break:
 /* Vừa màn hình, kéo, chụm */
 const vp=$("treeViewport"),wrap=$("treeCanvasWrap");
 applyZoom=()=>{vp.style.zoom=appState.zoom;$("zoomLabel").textContent=Math.round(appState.zoom*100)+"%"};
-window.fitTree=()=>{vp.style.zoom=1;const w=$("treeRoot").scrollWidth+48;appState.zoom=Math.max(0.1,Math.min(1,(wrap.clientWidth-20)/w));applyZoom();saveState(false);wrap.scrollLeft=0};
+window.fitTree=()=>{vp.style.zoom=1;const w=(+$("treeRoot").dataset.w||$("treeRoot").scrollWidth)+48;appState.zoom=Math.max(0.1,Math.min(1,(wrap.clientWidth-20)/w));applyZoom();saveState(false);wrap.scrollLeft=0};
 let drag,pinch;
 vp.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&!e.target.closest(".member-card,.spouse-side-card,button"))drag={x:e.clientX,y:e.clientY}});
 addEventListener("pointermove",e=>{if(!drag)return;wrap.scrollBy({left:drag.x-e.clientX,behavior:"instant"});scrollBy(0,drag.y-e.clientY);drag={x:e.clientX,y:e.clientY}});
@@ -3784,7 +3784,7 @@ window._lunar=lunar;
 <style>
 /* Xích các nhánh lại gần */
 .packed>.child-slot::after,.packed>.branch-group::after{display:none!important}
-.packed>*{flex-shrink:0;pointer-events:none}
+.packed>*{pointer-events:none}
 .packed .member-card,.packed .spouse-side-card{pointer-events:auto}
 .packbar{position:absolute;top:0;height:0;border-top:2px var(--line-style) var(--line-color)}
 </style>
@@ -3793,30 +3793,50 @@ window._lunar=lunar;
 const GAP=14, SEL=".member-card,.spouse-side-card,.branch-sub-tag,.collapsed-hint";
 const rects=(el)=>[...el.querySelectorAll(SEL)].map(n=>n.getBoundingClientRect()).filter(r=>r.width);
 function pack(){
-  const vp=document.getElementById("treeViewport"), z=vp.style.zoom;
+  const vp=document.getElementById("treeViewport"), root=document.getElementById("treeRoot"), z=vp.style.zoom;
   vp.style.zoom=1;
-  [...document.querySelectorAll("#treeRoot .children-row,#treeRoot .branch-columns")].reverse().forEach(row=>{
-    const kids=[...row.children].filter(k=>k.matches(".child-slot,.branch-group"));
+  root.querySelectorAll(".packbar").forEach(n=>n.remove());
+  root.querySelectorAll(".packed").forEach(row=>{row.classList.remove("packed");[...row.children].forEach(k=>k.style.left="")});
+  root.style.marginLeft=root.style.marginRight=root.style.width="";
+  [...root.querySelectorAll(".tree-root-inner,.children-row,.branch-columns")].reverse().forEach(row=>{
+    const kids=[...row.children];
     if(kids.length<2||getComputedStyle(row).flexDirection==="column")return;
+    const boxes=kids.map(rects), placed=[...boxes[0]], shift=[0];
     for(let i=1;i<kids.length;i++){
-      const left=kids.slice(0,i).flatMap(rects); let free=Infinity;
-      rects(kids[i]).forEach(b=>left.forEach(a=>{if(a.top<b.bottom+8&&b.top<a.bottom+8)free=Math.min(free,b.left-a.right)}));
-      if(free!==Infinity&&free>GAP)kids[i].style.marginLeft=-(free-GAP)+"px";
+      let free=Infinity;
+      boxes[i].forEach(r=>placed.forEach(q=>{if(q.top<r.bottom+6&&r.top<q.bottom+6)free=Math.min(free,r.left-q.right)}));
+      const d=free===Infinity?shift[i-1]:GAP-free;
+      shift.push(d);
+      boxes[i].forEach(r=>placed.push({left:r.left+d,right:r.right+d,top:r.top,bottom:r.bottom}));
     }
-    row.classList.add("packed");
+    const all=boxes.flat();
+    if(!all.length)return;
     const box=row.getBoundingClientRect();
-    const mid=(el)=>{const r=el.getBoundingClientRect();return r.left+r.width/2-box.left};
-    const xs=[...kids.map(mid),box.width/2];
+    const center=(Math.min(...placed.map(r=>r.left))+Math.max(...placed.map(r=>r.right)))/2;
+    const adjust=box.left+box.width/2-center;
+    kids.forEach((k,i)=>{k.style.position="relative";k.style.left=(shift[i]+adjust)+"px"});
+    row.classList.add("packed");
+    if(!row.matches(".children-row,.branch-columns"))return;
+    const xs=kids.map(k=>{const r=k.getBoundingClientRect();return r.left+r.width/2-box.left});
+    xs.push(box.width/2);
     const bar=document.createElement("div");bar.className="packbar";
     bar.style.left=Math.min(...xs)+"px";bar.style.width=Math.max(...xs)-Math.min(...xs)+"px";
     row.appendChild(bar);
   });
+  const all=rects(root), R=root.getBoundingClientRect();
+  if(all.length){
+    const l=Math.min(...all.map(r=>r.left))-R.left-24, r=R.right-Math.max(...all.map(r=>r.right))-24;
+    root.style.width=R.width+"px";root.style.marginLeft=-l+"px";root.style.marginRight=-r+"px";
+    root.dataset.w=R.width-l-r;
+  }
   vp.style.zoom=z;
 }
+document.getElementById("treeViewport").addEventListener("click",e=>{if(e.target.closest(".member-card,.spouse-side-card")&&!e.target.closest("button"))setTimeout(pack)});
 const base=renderCurrentView;
 renderCurrentView=function(){base();pack()};
 renderCurrentView();
 })();
 </script>
+<style>input[type="checkbox"]{width:auto;margin:0 6px 0 0;vertical-align:middle}</style>
 </body>
 </html>
