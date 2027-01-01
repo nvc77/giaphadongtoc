@@ -3786,6 +3786,8 @@ window._lunar=lunar;
 .packed>.child-slot::after,.packed>.branch-group::after{display:none!important}
 .packed>*{pointer-events:none}
 .packed .member-card,.packed .spouse-side-card{pointer-events:auto}
+.packbar.stem{left:50%;width:0;border-top:0;border-left:2px var(--line-style) var(--line-color);transform:translateX(-50%)}
+.lined>.child-slot::before,.lined>.child-slot::after{display:none!important}
 .packbar{position:absolute;top:0;height:0;border-top:2px var(--line-style) var(--line-color)}
 </style>
 <script>
@@ -3796,6 +3798,7 @@ function pack(){
   const vp=document.getElementById("treeViewport"), root=document.getElementById("treeRoot"), z=vp.style.zoom;
   vp.style.zoom=1;
   root.querySelectorAll(".packbar").forEach(n=>n.remove());
+  root.querySelectorAll(".lined").forEach(n=>n.classList.remove("lined"));
   root.querySelectorAll(".packed").forEach(row=>{row.classList.remove("packed");[...row.children].forEach(k=>k.style.left="")});
   root.style.marginLeft=root.style.marginRight=root.style.width="";
   [...root.querySelectorAll(".tree-root-inner,.children-row,.branch-columns")].reverse().forEach(row=>{
@@ -3816,7 +3819,7 @@ function pack(){
     const adjust=box.left+box.width/2-center;
     kids.forEach((k,i)=>{k.style.position="relative";k.style.left=(shift[i]+adjust)+"px"});
     row.classList.add("packed");
-    if(!row.matches(".children-row,.branch-columns"))return;
+    if(!row.matches(".branch-columns"))return;
     const xs=kids.map(k=>{const r=k.getBoundingClientRect();return r.left+r.width/2-box.left});
     xs.push(box.width/2);
     const bar=document.createElement("div");bar.className="packbar";
@@ -3829,6 +3832,32 @@ function pack(){
     root.style.width=R.width+"px";root.style.marginLeft=-l+"px";root.style.marginRight=-r+"px";
     root.dataset.w=R.width-l-r;
   }
+  /* Đường từ hàng anh chị em đi thẳng vào thẻ người con */
+  const seg=(parent,cls,css)=>{const n=document.createElement("div");n.className="packbar "+cls;Object.assign(n.style,css);parent.appendChild(n)};
+  root.querySelectorAll(".children-row").forEach(row=>{
+    if(getComputedStyle(row).flexDirection==="column")return;
+    const box=row.getBoundingClientRect(), xs=[box.width/2];
+    [...row.querySelectorAll(":scope>.child-slot")].forEach(slot=>{
+      const c=slot.querySelector(".couple-row>.member-card"); if(!c)return;
+      const r=c.getBoundingClientRect(), x=r.left+r.width/2-box.left;
+      xs.push(x);
+      seg(row,"stem",{left:x+"px",height:(r.top-box.top+1)+"px"});
+    });
+    const a=Math.min(...xs), b=Math.max(...xs);
+    seg(row,"",{left:(a-1)+"px",width:(b-a+2)+"px"});
+    row.classList.add("lined");
+  });
+  /* Nối liền từ vợ chồng xuống con */
+  root.querySelectorAll(".couple-row").forEach(row=>{
+    if(!row.parentElement.querySelector(":scope>.descendants-stage,:scope>.collapsed-hint"))return;
+    const R=row.getBoundingClientRect(), x=R.left+R.width/2;
+    const card=[...row.querySelectorAll(".member-card,.spouse-side-card")].map(n=>n.getBoundingClientRect()).find(r=>r.left<=x&&x<=r.right);
+    const y=card?card.bottom-R.top:R.height/2;
+    if(R.height-y<1)return;
+    const line=document.createElement("div");line.className="packbar stem";
+    line.style.top=(y-1)+"px";line.style.height=(R.height-y+1)+"px";
+    row.appendChild(line);
+  });
   vp.style.zoom=z;
 }
 document.getElementById("treeViewport").addEventListener("click",e=>{if(e.target.closest(".member-card,.spouse-side-card")&&!e.target.closest("button"))setTimeout(pack)});
