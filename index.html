@@ -3475,6 +3475,7 @@ function startFamilyRealtime() {
       sheet.appendChild(inner);
       document.body.appendChild(sheet);
       sheet.style.cssText = "display:block;position:absolute;left:-100000px;top:0;";
+      window.layoutTree?.(inner.lastElementChild);
       const w = inner.offsetWidth;
       const h = inner.offsetHeight;
 
@@ -3769,100 +3770,173 @@ window._lunar=lunar;
 #treeRoot .avatar,#printSheet .avatar{width:40px;height:40px;margin:3px auto}
 </style>
 <style>
-/* Đời cuối: xếp dọc */
-:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot){flex-direction:column;align-items:stretch;width:max-content;margin-left:auto;margin-right:auto}
-:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot)::before{content:"";position:absolute;top:0;left:6px;right:50%;border:0;border-top:2px var(--line-style) var(--line-color);height:0;width:auto;transform:none}
-:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot)::after{display:none}
-:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot{padding:8px 0 0 20px;align-items:flex-start}
-:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot::before{content:"";display:block;position:absolute;top:calc(50% + 4px);left:6px;right:auto;width:14px;height:0;border:0;border-top:2px var(--line-style) var(--line-color);transform:none}
-:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot::after{content:"";display:block;position:absolute;top:0;bottom:0;left:6px;right:auto;width:0;height:auto;border:0;border-left:2px var(--line-style) var(--line-color);transform:none}
-:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot:last-child::after{bottom:auto;height:calc(50% + 4px)}
-:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot .tree-node-group{margin:0;align-items:flex-start}
-:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot .left-unit{order:1;margin:0 0 0 10px}
-:is(#treeRoot,#printSheet) .children-row:not(:has(.descendants-stage)):has(> .child-slot + .child-slot) > .child-slot .left-unit::after{right:auto;left:-10px}
-</style>
-<style>
-/* Xích các nhánh lại gần */
-.packed>.child-slot::after,.packed>.branch-group::after{display:none!important}
-.packed>*{pointer-events:none}
-.packed .member-card,.packed .spouse-side-card{pointer-events:auto}
-.packbar.stem{left:50%;width:0;border-top:0;border-left:2px var(--line-style) var(--line-color);transform:translateX(-50%)}
-.lined>.child-slot::before,.lined>.child-slot::after{display:none!important}
-.packbar{position:absolute;top:0;height:0;border-top:2px var(--line-style) var(--line-color)}
+/* Bố cục cây theo kích thước thật của thẻ */
+.tree-root-inner.laid{display:block!important;position:relative;margin:0 auto;padding:0}
+.laid>.couple-row,.laid>.branch-sub-tag,.laid>.collapsed-hint{position:absolute;margin:0;width:max-content;z-index:1}
+.laid>.branch-sub-tag{max-width:190px;text-align:center;white-space:normal}
+.laid>.branch-sub-tag::after,.laid>.collapsed-hint::before{display:none}
+.laid>.stacked .left-unit{order:1;margin:0 0 0 10px}
+.laid>.stacked .left-unit::after{right:auto;left:-10px}
+.tree-lines{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;fill:none;stroke:var(--line-color);stroke-width:2}
+.main-grid>*{min-width:0}
 </style>
 <script>
 (() => {
-const GAP=14, SEL=".member-card,.spouse-side-card,.branch-sub-tag,.collapsed-hint";
-const rects=(el)=>[...el.querySelectorAll(SEL)].map(n=>n.getBoundingClientRect()).filter(r=>r.width);
-function pack(){
-  const vp=document.getElementById("treeViewport"), root=document.getElementById("treeRoot"), z=vp.style.zoom;
-  vp.style.zoom=1;
-  root.querySelectorAll(".packbar").forEach(n=>n.remove());
-  root.querySelectorAll(".lined").forEach(n=>n.classList.remove("lined"));
-  root.querySelectorAll(".packed").forEach(row=>{row.classList.remove("packed");[...row.children].forEach(k=>k.style.left="")});
-  root.style.marginLeft=root.style.marginRight=root.style.width="";
-  [...root.querySelectorAll(".tree-root-inner,.children-row,.branch-columns")].reverse().forEach(row=>{
-    const kids=[...row.children];
-    if(kids.length<2||getComputedStyle(row).flexDirection==="column")return;
-    const boxes=kids.map(rects), placed=[...boxes[0]], shift=[0];
-    for(let i=1;i<kids.length;i++){
-      let free=Infinity;
-      boxes[i].forEach(r=>placed.forEach(q=>{if(q.top<r.bottom+6&&r.top<q.bottom+6)free=Math.min(free,r.left-q.right)}));
-      const d=free===Infinity?shift[i-1]:GAP-free;
-      shift.push(d);
-      boxes[i].forEach(r=>placed.push({left:r.left+d,right:r.right+d,top:r.top,bottom:r.bottom}));
-    }
-    const all=boxes.flat();
-    if(!all.length)return;
-    const box=row.getBoundingClientRect();
-    const center=(Math.min(...placed.map(r=>r.left))+Math.max(...placed.map(r=>r.right)))/2;
-    const adjust=box.left+box.width/2-center;
-    kids.forEach((k,i)=>{k.style.position="relative";k.style.left=(shift[i]+adjust)+"px"});
-    row.classList.add("packed");
-    if(!row.matches(".branch-columns"))return;
-    const xs=kids.map(k=>{const r=k.getBoundingClientRect();return r.left+r.width/2-box.left});
-    xs.push(box.width/2);
-    const bar=document.createElement("div");bar.className="packbar";
-    bar.style.left=Math.min(...xs)+"px";bar.style.width=Math.max(...xs)-Math.min(...xs)+"px";
-    row.appendChild(bar);
-  });
-  const all=rects(root), R=root.getBoundingClientRect();
-  if(all.length){
-    const l=Math.min(...all.map(r=>r.left))-R.left-24, r=R.right-Math.max(...all.map(r=>r.right))-24;
-    root.style.width=R.width+"px";root.style.marginLeft=-l+"px";root.style.marginRight=-r+"px";
-    root.dataset.w=R.width-l-r;
-  }
-  /* Đường từ hàng anh chị em đi thẳng vào thẻ người con */
-  const seg=(parent,cls,css)=>{const n=document.createElement("div");n.className="packbar "+cls;Object.assign(n.style,css);parent.appendChild(n)};
-  root.querySelectorAll(".children-row").forEach(row=>{
-    if(getComputedStyle(row).flexDirection==="column")return;
-    const box=row.getBoundingClientRect(), xs=[box.width/2];
-    [...row.querySelectorAll(":scope>.child-slot")].forEach(slot=>{
-      const c=slot.querySelector(".couple-row>.member-card"); if(!c)return;
-      const r=c.getBoundingClientRect(), x=r.left+r.width/2-box.left;
-      xs.push(x);
-      seg(row,"stem",{left:x+"px",height:(r.top-box.top+1)+"px"});
+const GAP=18, IND=24;
+/* Chuyển cây lồng nhau thành danh sách phẳng, ghi quan hệ vào data-* (bản in sao chép vẫn dùng được) */
+function flatten(root){
+  if(root.classList.contains("laid"))return;
+  const tops=[...root.querySelectorAll(":scope>.tree-node-group")];
+  if(!tops.length)return;
+  let n=0,g=0; const out=[];
+  const walk=(node,gid)=>{
+    const id=String(++n), row=node.querySelector(":scope>.couple-row");
+    row.dataset.nid=id; row.dataset.gid=gid; out.push(row);
+    const hint=node.querySelector(":scope>.collapsed-hint");
+    if(hint){hint.dataset.of=id;out.push(hint)}
+    node.querySelectorAll(":scope>.descendants-stage>.branch-columns>.branch-group").forEach(gr=>{
+      const key=String(++g), tag=gr.querySelector(":scope>.branch-sub-tag");
+      tag.dataset.gid=key; tag.dataset.of=id; out.push(tag);
+      gr.querySelectorAll(":scope>.children-row>.child-slot>.tree-node-group").forEach(k=>walk(k,key));
     });
-    const a=Math.min(...xs), b=Math.max(...xs);
-    seg(row,"",{left:(a-1)+"px",width:(b-a+2)+"px"});
-    row.classList.add("lined");
+  };
+  tops.forEach(t=>walk(t,"0"));
+  root.replaceChildren(...out); root.classList.add("laid");
+}
+/* Đường viền trái/phải theo từng đời để không nhánh nào đè nhánh nào */
+const shiftC=(c,d)=>c.map(v=>v&&[v[0]+d,v[1]+d]);
+function merge(a,b){for(let i=0;i<b.length;i++){if(!b[i])continue;a[i]=a[i]?[Math.min(a[i][0],b[i][0]),Math.max(a[i][1],b[i][1])]:b[i].slice()}return a}
+function pack(list){
+  const c=[];
+  list.forEach(it=>{
+    let d=0,first=true;
+    it.c.forEach((v,l)=>{if(v&&c[l]){const need=c[l][1]+GAP-v[0];d=first?need:Math.max(d,need);first=false}});
+    it.dx=d; merge(c,shiftC(it.c,d));
   });
-  /* Nối liền từ vợ chồng xuống con */
-  root.querySelectorAll(".couple-row").forEach(row=>{
-    if(!row.parentElement.querySelector(":scope>.descendants-stage,:scope>.collapsed-hint"))return;
-    const R=row.getBoundingClientRect(), x=R.left+R.width/2;
-    const card=[...row.querySelectorAll(".member-card,.spouse-side-card")].map(n=>n.getBoundingClientRect()).find(r=>r.left<=x&&x<=r.right);
-    const y=card?card.bottom-R.top:R.height/2;
-    if(R.height-y<1)return;
-    const line=document.createElement("div");line.className="packbar stem";
-    line.style.top=(y-1)+"px";line.style.height=(R.height-y+1)+"px";
-    row.appendChild(line);
+  return c;
+}
+function layout(root){
+  flatten(root);
+  if(!root.classList.contains("laid"))return;
+  root.querySelectorAll(":scope>.tree-lines").forEach(x=>x.remove());
+  const nodes=new Map(), groups=new Map([["0",{kids:[]}]]);
+  root.querySelectorAll(":scope>.couple-row").forEach(el=>nodes.set(el.dataset.nid,{el,groups:[],gid:el.dataset.gid}));
+  root.querySelectorAll(":scope>.branch-sub-tag").forEach(el=>{const gr={tag:el,kids:[]};groups.set(el.dataset.gid,gr);nodes.get(el.dataset.of).groups.push(gr)});
+  root.querySelectorAll(":scope>.collapsed-hint").forEach(el=>nodes.get(el.dataset.of).hint=el);
+  nodes.forEach(nd=>groups.get(nd.gid).kids.push(nd));
+  nodes.forEach(nd=>{
+    const card=nd.el.querySelector(":scope>.member-card");
+    nd.w=nd.el.offsetWidth; nd.h=nd.el.offsetHeight;
+    nd.ax=card.offsetLeft+card.offsetWidth/2; nd.top=card.offsetTop; nd.bot=card.offsetTop+card.offsetHeight;
+    nd.full=nd.h+(nd.hint?nd.hint.offsetHeight+14:0);
   });
+  const heights=[], tagH=[];
+  /* Toạ độ x tính tương đối so với điểm neo (giữa thẻ người thân chính) */
+  function measure(nd,l){
+    nd.level=l;
+    let left=-nd.ax,right=nd.w-nd.ax;
+    if(nd.hint){const hw=nd.hint.offsetWidth/2;left=Math.min(left,-hw);right=Math.max(right,hw)}
+    heights[l]=Math.max(heights[l]||0,nd.full);
+    nd.groups.forEach(gr=>group(gr,l+1));
+    const c=pack(nd.groups);
+    if(nd.groups.length){
+      const mid=(nd.groups[0].dx+nd.groups[nd.groups.length-1].dx)/2;
+      nd.groups.forEach(gr=>gr.dx-=mid);
+      nd.c=shiftC(c,-mid);
+    }else nd.c=c;
+    nd.c[l]=[left,right];
+    return nd;
+  }
+  function group(gr,l){
+    const tw=gr.tag.offsetWidth/2;
+    tagH[l]=Math.max(tagH[l]||0,gr.tag.offsetHeight);
+    gr.stack=gr.kids.length>1&&gr.kids.every(k=>!k.groups.length);
+    gr.kids.forEach(k=>k.el.classList.toggle("stacked",gr.stack));
+    if(gr.stack){
+      /* Đo lại vì thẻ vợ/chồng đổi sang bên phải */
+      gr.kids.forEach(k=>{const card=k.el.querySelector(":scope>.member-card");k.level=l;k.left=card.offsetLeft;k.top=card.offsetTop;k.mid=card.offsetTop+card.offsetHeight/2;k.ax=card.offsetLeft+card.offsetWidth/2});
+      const w=Math.max(...gr.kids.map(k=>IND+Math.max(k.w,k.hint?k.hint.offsetWidth:0)));
+      gr.trunk=-w/2;
+      const total=gr.kids.reduce((t,k)=>t+k.full+12,-12);
+      heights[l]=Math.max(heights[l]||0,total);
+      gr.c=[]; gr.c[l]=[Math.min(-w/2,-tw),Math.max(w/2,tw)];
+      return;
+    }
+    gr.kids.forEach(k=>measure(k,l));
+    const c=pack(gr.kids);
+    const mid=(gr.kids[0].dx+gr.kids[gr.kids.length-1].dx)/2;
+    gr.kids.forEach(k=>k.dx-=mid);
+    gr.c=shiftC(c,-mid);
+    gr.c[l]=[Math.min(gr.c[l][0],-tw),Math.max(gr.c[l][1],tw)];
+  }
+  const tops=groups.get("0").kids;
+  tops.forEach(t=>measure(t,0));
+  const all=pack(tops);
+  const minX=Math.min(...all.filter(Boolean).map(v=>v[0])), maxX=Math.max(...all.filter(Boolean).map(v=>v[1]));
+  /* Toạ độ y: mỗi đời một hàng, hàng sau bắt đầu dưới thẻ cao nhất của hàng trước */
+  const y=[],bus=[]; let cur=0;
+  heights.forEach((h,l)=>{
+    if(l){bus[l]=cur+14;cur=bus[l]+14+(tagH[l]||0)+30}
+    y[l]=cur; cur+=h;
+  });
+  const paths=[];
+  const line=(...p)=>paths.push("M"+p.map(q=>q[0].toFixed(1)+" "+q[1].toFixed(1)).join("L"));
+  const put=(el,x,top)=>{el.style.left=x+"px";el.style.top=top+"px"};
+  function hintAt(nd,x,top){
+    if(!nd.hint)return;
+    put(nd.hint,x-nd.hint.offsetWidth/2,top+nd.h+14);
+    line([x,top+nd.bot],[x,top+nd.h+14]);
+  }
+  function place(nd,x){
+    const top=y[nd.level];
+    put(nd.el,x-nd.ax,top); hintAt(nd,x,top);
+    nd.groups.forEach(gr=>{
+      const l=nd.level+1, gx=x+gr.dx, tagTop=bus[l]+14, busKid=tagTop+tagH[l]+14, tagBot=tagTop+gr.tag.offsetHeight;
+      put(gr.tag,gx-gr.tag.offsetWidth/2,tagTop);
+      line([x,top+nd.bot],[x,bus[l]],[gx,bus[l]],[gx,tagTop]);
+      if(gr.stack){
+        const tx=gx+gr.trunk+8; let ky=y[l];
+        gr.kids.forEach(k=>{
+          const kl=gx+gr.trunk+IND;
+          put(k.el,kl,ky);
+          line([gx,tagBot],[gx,busKid],[tx,busKid],[tx,ky+k.mid],[kl+k.left,ky+k.mid]);
+          hintAt(k,kl+k.ax,ky);
+          ky+=k.full+12;
+        });
+      }else gr.kids.forEach(k=>{
+        const kx=gx+k.dx;
+        line([gx,tagBot],[gx,busKid],[kx,busKid],[kx,y[l]+k.top]);
+        place(k,kx);
+      });
+    });
+  }
+  tops.forEach(t=>place(t,t.dx-minX));
+  const W=Math.ceil(maxX-minX), H=Math.ceil(cur);
+  root.style.width=W+"px"; root.style.height=H+"px"; root.dataset.w=W;
+  const NS="http://www.w3.org/2000/svg", svg=document.createElementNS(NS,"svg"), path=document.createElementNS(NS,"path");
+  svg.setAttribute("class","tree-lines"); svg.setAttribute("width",W); svg.setAttribute("height",H);
+  const style=getComputedStyle(document.documentElement).getPropertyValue("--line-style").trim();
+  path.setAttribute("d",paths.join(""));
+  if(style==="dashed")path.setAttribute("stroke-dasharray","7 5");
+  if(style==="dotted")path.setAttribute("stroke-dasharray","2 4");
+  svg.appendChild(path); root.prepend(svg);
+}
+function relayout(){
+  const vp=document.getElementById("treeViewport"), root=document.getElementById("treeRoot");
+  if(!root.offsetParent)return;
+  const z=vp.style.zoom; vp.style.zoom=1;
+  if(!root.querySelector(":scope>.tree-node-group,:scope>.couple-row")){root.classList.remove("laid");root.style.width=root.style.height="";delete root.dataset.w}
+  else layout(root);
   vp.style.zoom=z;
 }
-document.getElementById("treeViewport").addEventListener("click",e=>{if(e.target.closest(".member-card,.spouse-side-card")&&!e.target.closest("button"))setTimeout(pack)});
+window.layoutTree=layout;
 const base=renderCurrentView;
-renderCurrentView=function(){base();pack()};
+renderCurrentView=function(){const r=document.getElementById("treeRoot");r.classList.remove("laid");r.style.width=r.style.height="";base();relayout()};
+const baseLine=changeLineStyle;
+changeLineStyle=function(v){baseLine(v);relayout()};
+document.getElementById("treeViewport").addEventListener("click",e=>{if(e.target.closest(".member-card,.spouse-side-card")&&!e.target.closest("button"))setTimeout(relayout)});
+let timer; addEventListener("resize",()=>{clearTimeout(timer);timer=setTimeout(relayout,150)});
+document.fonts?.ready.then(relayout);
 renderCurrentView();
 })();
 </script>
